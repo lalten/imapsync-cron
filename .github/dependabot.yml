@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # New imapsync releases (tag) and rebuilt base images (digest).
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: daily
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

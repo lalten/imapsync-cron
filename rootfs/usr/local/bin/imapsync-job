@@ -1,0 +1,36 @@
+#!/bin/sh
+# One imapsync run. Started by cron as root; imapsync itself runs as nobody.
+set -eu
+
+# shellcheck source=/dev/null
+. /run/imapsync/env
+
+# Default: implicit TLS (port 993) with certificate verification on both sides.
+# Without --ssl1/--ssl2, imapsync silently falls back to plaintext port 143
+# when 993 does not answer, which would expose the passwords.
+: "${IMAPSYNC_TLS_ARGS:=--ssl1 --ssl2 --sslargs1 SSL_verify_mode=1 --sslargs2 SSL_verify_mode=1}"
+: "${IMAPSYNC_EXTRA_ARGS:=}"
+
+export HOME=/var/tmp
+cd /var/tmp
+
+echo "imapsync-job: starting at $(date -Iseconds)"
+
+rc=0
+# IMAPSYNC_PASSWORD1/2 are read by imapsync from the environment.
+# shellcheck disable=SC2086 # word splitting of the *_ARGS variables is intended
+setpriv --reuid=nobody --regid=nogroup --clear-groups \
+	flock --nonblock --conflict-exit-code 75 /tmp/imapsync.lock \
+	/usr/bin/imapsync \
+	--host1 "$IMAPSYNC_HOST1" --user1 "$IMAPSYNC_USER1" \
+	--host2 "$IMAPSYNC_HOST2" --user2 "$IMAPSYNC_USER2" \
+	--noemailreport1 --noemailreport2 \
+	--debugssl 0 --no-modulesversion --nolog \
+	$IMAPSYNC_TLS_ARGS $IMAPSYNC_EXTRA_ARGS || rc=$?
+
+if [ "$rc" -eq 75 ]; then
+	echo "imapsync-job: previous run still in progress, skipping" >&2
+	exit 0
+fi
+echo "imapsync-job: finished at $(date -Iseconds) with exit code $rc"
+exit "$rc"
