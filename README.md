@@ -15,11 +15,13 @@ services:
       IMAPSYNC_HOST2: imap.dest.example
       IMAPSYNC_USER2: me@dest.example
       IMAPSYNC_PASSWORD2: ...
+      # SYNC_INTERVAL: 21600          # seconds, default 86400
       # IMAPSYNC_EXTRA_ARGS: "--automap --exclude Junk"
 ```
 
-Syncs when the container starts, then every day at 00:00 UTC. To sync now, restart the
-container. A failed sync is logged and retried at the next run; the container keeps running.
+Syncs when the container starts, then every `SYNC_INTERVAL` seconds counted from 00:00 UTC:
+`86400` (default) at midnight UTC, `21600` at 00, 06, 12 and 18 UTC, `3600` on the hour.
+To sync now, restart the container. A failed sync is logged and retried at the next run; the container keeps running.
 
 **TLS:** both servers must offer IMAP over TLS on port 993 with a valid certificate.
 Without `--ssl1/--ssl2` imapsync would quietly fall back to plaintext port 143 if 993 is

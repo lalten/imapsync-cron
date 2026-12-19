@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Weekly no-cache rebuild picks up Debian security updates between imapsync releases.
+  # Weekly no-cache rebuild picks up Alpine security fixes and imapsync package updates.
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:

@@ -1,11 +1,14 @@
 #!/bin/sh
-# Sync now, then daily at 00:00 UTC. A failed sync never exits the container,
-# so a restart policy can't turn a wrong password into a stream of login attempts.
+# Sync now, then every SYNC_INTERVAL seconds, counted from 00:00 UTC (default: daily at midnight).
+# A failed sync never exits the container, so a restart policy can't turn a wrong
+# password into a stream of login attempts.
 set -eu
 : "${IMAPSYNC_HOST1:?}" "${IMAPSYNC_USER1:?}" "${IMAPSYNC_PASSWORD1:?}"
 : "${IMAPSYNC_HOST2:?}" "${IMAPSYNC_USER2:?}" "${IMAPSYNC_PASSWORD2:?}"
 # Without --ssl1/--ssl2, imapsync falls back to plaintext port 143 when 993 is blocked.
 : "${IMAPSYNC_TLS_ARGS:=--ssl1 --ssl2 --sslargs1 SSL_verify_mode=1 --sslargs2 SSL_verify_mode=1}"
+: "${SYNC_INTERVAL:=86400}"
+case $SYNC_INTERVAL in "" | *[!0-9]* | 0*) echo "SYNC_INTERVAL must be a positive number of seconds" >&2; exit 1 ;; esac
 
 trap 'exit 0' INT TERM
 while :; do
@@ -15,6 +18,6 @@ while :; do
 		--host2 "$IMAPSYNC_HOST2" --user2 "$IMAPSYNC_USER2" \
 		--noemailreport1 --noemailreport2 --debugssl 0 --no-modulesversion --nolog \
 		$IMAPSYNC_TLS_ARGS ${IMAPSYNC_EXTRA_ARGS:-} || echo "imapsync failed with exit code $?" >&2
-	sleep $((86400 - $(date +%s) % 86400)) & # backgrounded so the trap fires during the wait
+	sleep $((SYNC_INTERVAL - $(date +%s) % SYNC_INTERVAL)) & # backgrounded so the trap fires during the wait
 	wait $!
 done

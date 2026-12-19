@@ -15,8 +15,10 @@ trap cleanup EXIT
 
 echo "== imapsync $("$ENGINE" run --rm "$IMAGE" imapsync --version)"
 
-echo "== refuses to start without configuration"
+echo "== refuses to start without configuration, or with a bad SYNC_INTERVAL"
 if "$ENGINE" run --rm "$IMAGE" >/dev/null 2>&1; then fail "started without IMAPSYNC_* variables"; fi
+for v in IMAPSYNC_HOST1 IMAPSYNC_USER1 IMAPSYNC_PASSWORD1 IMAPSYNC_HOST2 IMAPSYNC_USER2 IMAPSYNC_PASSWORD2; do set -- "$@" -e "$v=x"; done
+if "$ENGINE" run --rm "$@" -e SYNC_INTERVAL=1h "$IMAGE" >/dev/null 2>&1; then fail "started with SYNC_INTERVAL=1h"; fi
 
 "$ENGINE" network create "$ID" >/dev/null
 for side in src dst; do
@@ -42,6 +44,7 @@ run() { # <name> <host1>
 		-e IMAPSYNC_HOST2="$ID-dst" -e IMAPSYNC_USER2=user -e IMAPSYNC_PASSWORD2="$PASSWORD" \
 		-e IMAPSYNC_TLS_ARGS="--ssl1 --ssl2 --sslargs1 SSL_verify_mode=0 --sslargs2 SSL_verify_mode=0" \
 		-e IMAPSYNC_EXTRA_ARGS="--port1 31993 --port2 31993" \
+		-e SYNC_INTERVAL=5 \
 		"$IMAGE" >/dev/null
 }
 
@@ -50,9 +53,8 @@ seed first
 run "$ID-sync" "$ID-src"
 wait_synced first
 
-echo "== syncs again after restart"
+echo "== syncs again on schedule"
 seed second
-"$ENGINE" restart "$ID-sync" >/dev/null
 wait_synced second
 
 logs="$("$ENGINE" logs "$ID-sync" 2>&1)"
