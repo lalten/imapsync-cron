@@ -1,6 +1,6 @@
 # imapsync-cron
 
-[imapsync](https://imapsync.lamiral.info/) on a cron schedule. Small Alpine image: imapsync and
+[imapsync](https://imapsync.lamiral.info/) once a day. Small Alpine image: imapsync and
 its Perl modules are installed from Alpine's signed packages, nothing is fetched from elsewhere.
 
 ```yaml
@@ -15,12 +15,11 @@ services:
       IMAPSYNC_HOST2: imap.dest.example
       IMAPSYNC_USER2: me@dest.example
       IMAPSYNC_PASSWORD2: ...
-      # CRON_SCHEDULE: "0 0 * * *"   # default: daily at midnight
-      # TZ: Europe/Berlin             # default: UTC
       # IMAPSYNC_EXTRA_ARGS: "--automap --exclude Junk"
 ```
 
-Sync once by hand: `docker exec <container> imapsync-job`.
+Syncs when the container starts, then every day at 00:00 UTC. To sync now, restart the
+container. A failed sync is logged and retried at the next run; the container keeps running.
 
 **TLS:** both servers must offer IMAP over TLS on port 993 with a valid certificate.
 Without `--ssl1/--ssl2` imapsync would quietly fall back to plaintext port 143 if 993 is
