@@ -1,0 +1,15 @@
+# Copy .env.example to .env next to this file and fill it in.
+services:
+  imapsync:
+    image: ghcr.io/lalten/imapsync-cron:latest
+    restart: unless-stopped
+    environment: # values come from .env or the environment; unset ones are left out
+      - IMAPSYNC_HOST1
+      - IMAPSYNC_USER1
+      - IMAPSYNC_PASSWORD1
+      - IMAPSYNC_HOST2
+      - IMAPSYNC_USER2
+      - IMAPSYNC_PASSWORD2
+      - SYNC_INTERVAL
+      - IMAPSYNC_EXTRA_ARGS
+      - IMAPSYNC_TLS_ARGS

@@ -3,21 +3,10 @@
 [imapsync](https://imapsync.lamiral.info/) once a day. Small Alpine image: imapsync and
 its Perl modules are installed from Alpine's signed packages, nothing is fetched from elsewhere.
 
-```yaml
-services:
-  imapsync:
-    image: ghcr.io/lalten/imapsync-cron:latest
-    restart: unless-stopped
-    environment:
-      IMAPSYNC_HOST1: imap.source.example
-      IMAPSYNC_USER1: me@source.example
-      IMAPSYNC_PASSWORD1: ...
-      IMAPSYNC_HOST2: imap.dest.example
-      IMAPSYNC_USER2: me@dest.example
-      IMAPSYNC_PASSWORD2: ...
-      # SYNC_INTERVAL: 21600          # seconds, default 86400
-      # IMAPSYNC_EXTRA_ARGS: "--automap --exclude Junk"
-```
+## Usage
+
+Copy [.env.example](.env.example) to `.env`, fill it in, and run `docker compose up -d`
+with [docker-compose.yml](docker-compose.yml).
 
 Syncs when the container starts, then every `SYNC_INTERVAL` seconds counted from 00:00 UTC:
 `86400` (default) at midnight UTC, `21600` at 00, 06, 12 and 18 UTC, `3600` on the hour.
