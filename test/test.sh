@@ -24,7 +24,6 @@ if "$ENGINE" run --rm "$@" -e SYNC_INTERVAL=1h "$IMAGE" >/dev/null 2>&1; then fa
 for side in src dst; do
 	"$ENGINE" run -d --name "$ID-$side" --network "$ID" -e USER_PASSWORD="$PASSWORD" "$DOVECOT_IMAGE" >/dev/null
 done
-sleep 3
 
 seed() {
 	printf 'Subject: %s\r\nMessage-ID: <%s@example.com>\r\n\r\nhello\r\n' "$1" "$1" |

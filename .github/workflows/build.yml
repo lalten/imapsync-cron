@@ -15,31 +15,58 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
       actions: write # keepalive step
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - name: Build
-        run: |
-          docker build --pull --no-cache --platform linux/amd64 \
-            --label org.opencontainers.image.source="${{ github.server_url }}/${{ github.repository }}" \
-            -t imapsync-cron:ci .
+      # No cache, so `apk upgrade` really fetches the latest packages.
+      - name: Build for test
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          no-cache: true
+          tags: imapsync-cron:ci
 
       - name: End-to-end test
         run: IMAGE=imapsync-cron:ci test/test.sh
 
-      - name: Push to GHCR
+      - id: version
+        run: echo "imapsync=$(docker run --rm imapsync-cron:ci imapsync --version)" >> "$GITHUB_OUTPUT"
+
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
         if: github.event_name != 'pull_request'
-        run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          version=$(docker run --rm imapsync-cron:ci imapsync --version)
-          for tag in latest "$version"; do
-            docker tag imapsync-cron:ci "ghcr.io/${GITHUB_REPOSITORY,,}:$tag"
-            docker push "ghcr.io/${GITHUB_REPOSITORY,,}:$tag"
-          done
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest
+            type=raw,value=${{ steps.version.outputs.imapsync }}
+            type=sha
+
+      # Reuses the tested amd64 layers from the builder's cache; arm64 is built fresh.
+      - name: Push multi-arch image
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
 
       # GitHub disables scheduled workflows after 60 days without repo activity.
       - name: Keep schedule alive
@@ -53,6 +80,7 @@ jobs:
     needs: build
     if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
       pull-requests: write

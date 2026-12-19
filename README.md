@@ -37,7 +37,7 @@ instead of `--ssl2` for a STARTTLS-only server.
   end-to-end test (a real sync between two Dovecot servers), is merged when it passes,
   and the image is published.
 
-Tags: `latest` and the imapsync version, e.g. `2.314`.
+Images for amd64 and arm64. Tags: `latest`, the imapsync version (e.g. `2.314`), and `sha-<commit>`.
 
 ## Test locally
 
