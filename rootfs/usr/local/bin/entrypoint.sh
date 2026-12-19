@@ -1,9 +1,9 @@
 #!/bin/sh
 # Sets up cron for the nightly imapsync job, then runs the given command.
-# Any command other than "cron" (e.g. `imapsync --version`, `sh`) runs as-is.
+# Any command other than "crond" (e.g. `imapsync --version`, `sh`) runs as-is.
 set -eu
 
-if [ "${1:-}" != "cron" ]; then
+if [ "${1:-}" != "crond" ]; then
 	exec "$@"
 fi
 
@@ -33,12 +33,7 @@ for name in $(env | sed -n 's/^\(IMAPSYNC_[A-Za-z0-9_]*\)=.*/\1/p' | sort -u) TZ
 done
 umask 022
 
-cat >/etc/cron.d/imapsync <<EOF
-SHELL=/bin/sh
-PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-$CRON_SCHEDULE root /usr/local/bin/imapsync-job >/proc/1/fd/1 2>/proc/1/fd/2
-EOF
-chmod 0644 /etc/cron.d/imapsync
+echo "$CRON_SCHEDULE /usr/local/bin/imapsync-job >/proc/1/fd/1 2>/proc/1/fd/2" >/etc/crontabs/root
 
 echo "entrypoint: imapsync scheduled at '$CRON_SCHEDULE' (TZ=${TZ:-UTC})"
 

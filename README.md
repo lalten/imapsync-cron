@@ -1,7 +1,7 @@
 # imapsync-cron
 
-[imapsync](https://imapsync.lamiral.info/) on a cron schedule, built on the official
-[`gilleslamiral/imapsync`](https://hub.docker.com/r/gilleslamiral/imapsync) image.
+[imapsync](https://imapsync.lamiral.info/) on a cron schedule. Small Alpine image: imapsync and
+its Perl modules are installed from Alpine's signed packages, nothing is fetched from elsewhere.
 
 ```yaml
 services:
@@ -30,12 +30,13 @@ instead of `--ssl2` for a STARTTLS-only server.
 
 ## Updates
 
-- Dependabot bumps the `FROM` line when a new imapsync image is released. The pull request
-  runs an end-to-end test (a real sync between two Dovecot servers), is merged when it
-  passes, and the image is published.
-- Every Monday the image is rebuilt without cache to pick up Debian security updates.
+- Every Monday the image is rebuilt without cache, picking up Alpine security fixes and
+  any newer imapsync package.
+- Dependabot bumps the `FROM` line to each new Alpine release. The pull request runs an
+  end-to-end test (a real sync between two Dovecot servers), is merged when it passes,
+  and the image is published.
 
-Tags: `latest` and the imapsync version, e.g. `2.326`.
+Tags: `latest` and the imapsync version, e.g. `2.314`.
 
 ## Test locally
 
