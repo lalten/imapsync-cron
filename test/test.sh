@@ -36,10 +36,10 @@ wait_synced() {
 	done
 	fail "$1 was not synced"
 }
-run() { # <name> <host1>
+run() { # <name> <password1>
 	# Dovecot has a self-signed cert, so verification is off for the test only.
 	"$ENGINE" run -d --name "$1" --network "$ID" \
-		-e IMAPSYNC_HOST1="$2" -e IMAPSYNC_USER1=user -e IMAPSYNC_PASSWORD1="$PASSWORD" \
+		-e IMAPSYNC_HOST1="$ID-src" -e IMAPSYNC_USER1=user -e IMAPSYNC_PASSWORD1="$2" \
 		-e IMAPSYNC_HOST2="$ID-dst" -e IMAPSYNC_USER2=user -e IMAPSYNC_PASSWORD2="$PASSWORD" \
 		-e IMAPSYNC_TLS_ARGS="--ssl1 --ssl2 --sslargs1 SSL_verify_mode=0 --sslargs2 SSL_verify_mode=0" \
 		-e IMAPSYNC_EXTRA_ARGS="--port1 31993 --port2 31993" \
@@ -49,7 +49,7 @@ run() { # <name> <host1>
 
 echo "== syncs on start"
 seed first
-run "$ID-sync" "$ID-src"
+run "$ID-sync" "$PASSWORD"
 wait_synced first
 
 echo "== syncs again on schedule"
@@ -60,9 +60,10 @@ logs="$("$ENGINE" logs "$ID-sync" 2>&1)"
 grep -q "port \[31993\]" <<<"$logs" || fail "did not connect via the TLS port"
 if grep -qF "$PASSWORD" <<<"$logs"; then fail "password appears in logs"; fi
 
-echo "== keeps running after a failed sync, and stops promptly"
-run "$ID-bad" "$ID-nonexistent"
+echo "== keeps running after a failed login, hides the password, and stops promptly"
+run "$ID-bad" "wrong-$PASSWORD"
 for _ in $(seq 30); do grep -q "imapsync failed" <<<"$("$ENGINE" logs "$ID-bad" 2>&1)" && break; sleep 1; done
+if grep -qF "wrong-$PASSWORD" <<<"$("$ENGINE" logs "$ID-bad" 2>&1)"; then fail "password appears in logs after a failed login"; fi
 [ "$("$ENGINE" inspect -f '{{.State.Running}}' "$ID-bad")" = true ] || fail "container exited after a failed sync"
 SECONDS=0
 "$ENGINE" stop "$ID-bad" >/dev/null

@@ -1,12 +1,17 @@
 version: 2
+# Updates are auto-merged once the test passes, so wait a week before taking a new
+# release: hijacked versions are usually caught and pulled within days.
 updates:
-  # New imapsync releases (tag) and rebuilt base images (digest).
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: daily
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
