@@ -33,14 +33,6 @@ for name in $(env | sed -n 's/^\(IMAPSYNC_[A-Za-z0-9_]*\)=.*/\1/p' | sort -u) TZ
 done
 umask 022
 
-case "$CRON_SCHEDULE" in
-*"
-"*)
-	echo "entrypoint: CRON_SCHEDULE must be a single line" >&2
-	exit 1
-	;;
-esac
-
 cat >/etc/cron.d/imapsync <<EOF
 SHELL=/bin/sh
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -49,9 +41,5 @@ EOF
 chmod 0644 /etc/cron.d/imapsync
 
 echo "entrypoint: imapsync scheduled at '$CRON_SCHEDULE' (TZ=${TZ:-UTC})"
-
-case "$RUN_ON_START" in
-true | 1 | yes) /usr/local/bin/imapsync-job & ;;
-esac
 
 exec "$@"

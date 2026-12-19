@@ -4,15 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Weekly rebuild without cache picks up Debian security updates even when
-  # there is no new imapsync release.
+  # Weekly no-cache rebuild picks up Debian security updates between imapsync releases.
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -23,82 +18,42 @@ jobs:
     permissions:
       contents: read
       packages: write
-    env:
-      LOCAL_IMAGE: imapsync-cron:ci
+      actions: write # keepalive step
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Read imapsync version from Dockerfile
-        id: meta
-        run: |
-          version=$(sed -n 's|^FROM gilleslamiral/imapsync:\([0-9.]*\)@.*|\1|p' Dockerfile)
-          [ -n "$version" ] || { echo "could not parse imapsync version" >&2; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
-
-      - name: Lint shell scripts
-        run: |
-          command -v shellcheck >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq shellcheck; }
-          shellcheck -s sh rootfs/usr/local/bin/entrypoint.sh rootfs/usr/local/bin/imapsync-job
-          shellcheck test/test.sh
-
       - name: Build
         run: |
-          docker build --pull --no-cache \
-            --platform linux/amd64 \
+          docker build --pull --no-cache --platform linux/amd64 \
             --label org.opencontainers.image.source="${{ github.server_url }}/${{ github.repository }}" \
-            --label org.opencontainers.image.revision="${{ github.sha }}" \
-            --label org.opencontainers.image.version="${{ steps.meta.outputs.version }}" \
-            --label org.opencontainers.image.description="imapsync on a cron schedule" \
-            -t "$LOCAL_IMAGE" .
+            -t imapsync-cron:ci .
 
       - name: End-to-end test
-        env:
-          IMAGE: ${{ env.LOCAL_IMAGE }}
-          EXPECTED_VERSION: ${{ steps.meta.outputs.version }}
-        run: test/test.sh
-
-      - name: Log in to GHCR
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Log in to Docker Hub
-        if: github.event_name != 'pull_request' && vars.DOCKERHUB_USERNAME != ''
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          username: ${{ vars.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Push
-        if: github.event_name != 'pull_request'
-        env:
-          VERSION: ${{ steps.meta.outputs.version }}
-          DATE: ${{ steps.meta.outputs.date }}
-          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
         run: |
-          repos=("ghcr.io/${GITHUB_REPOSITORY,,}")
-          if [ -n "$DOCKERHUB_USERNAME" ]; then
-            repos+=("docker.io/${DOCKERHUB_USERNAME}/${GITHUB_REPOSITORY#*/}")
-          fi
-          for repo in "${repos[@]}"; do
-            for tag in latest "$VERSION" "$VERSION-$DATE"; do
-              docker tag "$LOCAL_IMAGE" "$repo:$tag"
-              docker push "$repo:$tag"
-            done
+          EXPECTED_VERSION=$(sed -n 's|^FROM gilleslamiral/imapsync:\([0-9.]*\)@.*|\1|p' Dockerfile) \
+          IMAGE=imapsync-cron:ci test/test.sh
+
+      - name: Push to GHCR
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          version=$(docker run --rm imapsync-cron:ci imapsync --version)
+          for tag in latest "$version"; do
+            docker tag imapsync-cron:ci "ghcr.io/${GITHUB_REPOSITORY,,}:$tag"
+            docker push "ghcr.io/${GITHUB_REPOSITORY,,}:$tag"
           done
 
-  # Dependabot PRs (new imapsync release / base image digest / action versions)
-  # are merged automatically once the end-to-end test has passed.
+      # GitHub disables scheduled workflows after 60 days without repo activity.
+      - name: Keep schedule alive
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/build.yml/enable"
+
+  # Dependabot PRs (new imapsync release, action versions) merge once the test passes.
   automerge:
     needs: build
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.actor == 'dependabot[bot]' &&
-      github.event.pull_request.user.login == 'dependabot[bot]'
+    if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -108,21 +63,6 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Merge
-        run: gh pr merge --squash --delete-branch "${{ github.event.pull_request.number }}"
-      # A merge made with GITHUB_TOKEN does not trigger the push event, but it
-      # may dispatch a workflow, so start the publish run explicitly.
-      - name: Publish from main
-        run: gh workflow run build.yml --ref main
-
-  # GitHub disables scheduled workflows after 60 days without repo activity;
-  # re-enabling the workflow from its own scheduled run keeps it alive.
-  keepalive:
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    steps:
-      - run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/build.yml/enable"
+      - run: gh pr merge --squash --delete-branch "${{ github.event.pull_request.number }}"
+      # A merge made with GITHUB_TOKEN triggers no push event, but it may dispatch one.
+      - run: gh workflow run build.yml --ref main

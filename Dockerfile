@@ -17,8 +17,7 @@ RUN set -eux; \
 
 COPY --chmod=0755 rootfs/usr/local/bin/ /usr/local/bin/
 
-ENV CRON_SCHEDULE="0 0 * * *" \
-    RUN_ON_START="false"
+ENV CRON_SCHEDULE="0 0 * * *"
 
 # cron itself needs root; the sync job drops to nobody:nogroup.
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
